@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1">
+
+<title>Оптика Байкал — Импорт</title>
+
+<style>
+*{
+box-sizing:border-box;
+}
+
+body{
+margin:0;
+padding:20px;
+background:#edf6f7;
+font-family:Arial,sans-serif;
+color:#092d43;
+}
+
+.card{
+max-width:600px;
+margin:20px auto;
+padding:24px;
+background:white;
+border-radius:24px;
+box-shadow:0 10px 35px #092d4315;
+}
+
+h1{
+font-size:27px;
+margin:0 0 12px;
+}
+
+p{
+line-height:1.6;
+color:#627689;
+}
+
+label,button{
+display:block;
+width:100%;
+padding:18px;
+border:none;
+border-radius:15px;
+background:#008f86;
+color:white;
+font-size:16px;
+font-weight:bold;
+text-align:center;
+margin:15px 0;
+cursor:pointer;
+}
+
+.second{
+background:#12495e;
+}
+
+input{
+display:none;
+}
+
+#result{
+background:#edf6f7;
+padding:18px;
+border-radius:15px;
+margin-top:20px;
+line-height:1.8;
+white-space:pre-line;
+}
+
+#preview{
+display:grid;
+grid-template-columns:repeat(2,1fr);
+gap:10px;
+margin-top:20px;
+}
+
+#preview img{
+width:100%;
+height:110px;
+object-fit:contain;
+border:1px solid #ddd;
+border-radius:12px;
+}
+
+#download{
+background:#159447;
+}
+
+[hidden]{
+display:none!important;
+}
+
+.logo{
+font-size:42px;
+margin-bottom:15px;
+}
+
+textarea{
+width:100%;
+height:130px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<div class="logo">👓</div>
+
+<h1>Оптика Байкал</h1>
+
+<p>Автоматическое создание каталога оправ</p>
+
+<label>
+📁 Выбрать папку FOTO
+<input type="file"
+id="folder"
+webkitdirectory
+multiple>
+</label>
+
+<label class="second">
+🖼 Выбрать все фотографии
+<input type="file"
+id="photos"
+accept="image/*"
+multiple>
+</label>
+
+<div id="result">
+Ожидание выбора фотографий...
+</div>
+
+<div id="preview"></div>
+
+<button id="download" hidden>
+Скачать catalog.js
+</button>
+
+<details id="backup" hidden>
+<summary>Если файл не скачивается</summary>
+<p>Скопируйте содержимое в файл catalog.js</p>
+<textarea id="code" readonly></textarea>
+</details>
+
+</div>
+
+<script>
+const folder = document.getElementById("folder");
+const photos = document.getElementById("photos");
+const result = document.getElementById("result");
+const preview = document.getElementById("preview");
+const download = document.getElementById("download");
+const backup = document.getElementById("backup");
+const code = document.getElementById("code");
+
+let products = [];
+let urls = [];
+
+folder.onchange = function(){
+createCatalog(this.files);
+};
+
+photos.onchange = function(){
+createCatalog(this.files);
+};
+
+function getPath(file){
+if(file.webkitRelativePath){
+return file.webkitRelativePath
+.split("/")
+.slice(1)
+.join("/");
+}
+return file.name;
+}
+
+function createCatalog(fileList){
+
+urls.forEach(url=>URL.revokeObjectURL(url));
+urls = [];
+
+preview.innerHTML = "";
+products = [];
+download.hidden = true;
+backup.hidden = true;
+code.value = "";
+
+let files = Array.from(fileList).filter(file =>
+/\.(jpg|jpeg|png|webp|avif)$/i.test(file.name)
+);
+
+if(!files.length){
+result.textContent =
+"Фотографии не найдены. Попробуйте вторую кнопку.";
+return;
+}
+
+if(files.some(file =>
+file.webkitRelativePath &&
+file.webkitRelativePath.split("/")[0] !== "FOTO"
+)){
+result.textContent =
+"Выберите именно папку FOTO внутри BAIKAL_NEW.";
+return;
+}
+
+files.sort((a,b)=>
+getPath(a).localeCompare(
+getPath(b),"ru",{numeric:true}
+)
+);
+
+let size = 0;
+
+files.forEach((file,index)=>{
+
+let id = index + 1;
+
+size += file.size;
+
+let path = getPath(file)
+.split("/")
+.map(encodeURIComponent)
+.join("/");
+
+products.push({
+id:id,
+name:"Оправа № "+id,
+desc:"Для изготовления очков на заказ",
+price:null,
+image:"FOTO/"+path
+});
+
+if(index<6){
+
+let img = document.createElement("img");
+
+let url = URL.createObjectURL(file);
+
+urls.push(url);
+
+img.src = url;
+
+preview.appendChild(img);
+
+}
+
+});
+
+result.textContent =
+"✅ Список сформирован\n"+
+"Фотографий: "+products.length+"\n"+
+"Общий размер: "+
+(size/1024/1024).toFixed(1)+" МБ\n"+
+"Первый артикул: БК-0001\n"+
+"Последний артикул: БК-"+
+String(products.length).padStart(4,"0")+
+(products.length===1216
+?"\n✅ Найдено 1216 фотографий"
+:"\n⚠️ Проверьте количество фотографий");
+
+code.value =
+"window.BAIKAL_PRODUCTS = "+
+JSON.stringify(products,null,2)+";";
+
+download.hidden = false;
+backup.hidden = false;
+
+}
+
+download.onclick = function(){
+
+let blob = new Blob(
+[code.value],
+{type:"text/javascript;charset=utf-8"}
+);
+
+let url = URL.createObjectURL(blob);
+
+let link = document.createElement("a");
+
+link.href = url;
+link.download = "catalog.js";
+
+document.body.appendChild(link);
+
+link.click();
+
+link.remove();
+
+setTimeout(()=>{
+URL.revokeObjectURL(url);
+},30000);
+
+};
+</script>
+
+</body>
+</html>
